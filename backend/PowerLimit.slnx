@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PowerLimit.Api/PowerLimit.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PowerLimit.Tests/PowerLimit.Tests.csproj" />
+  </Folder>
+</Solution>

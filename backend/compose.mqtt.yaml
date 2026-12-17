@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: powerlimit
+      POSTGRES_USER: powerlimit
+      POSTGRES_PASSWORD: powerlimit
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - telemetry-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U powerlimit -d powerlimit"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  broker:
+    image: eclipse-mosquitto:2
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+volumes:
+  telemetry-db:
