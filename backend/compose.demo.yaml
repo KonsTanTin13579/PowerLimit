@@ -1,0 +1,40 @@
+# Локальная демонстрация с теми же адресами API и MQTT, что у обычного стенда.
+include:
+  - compose.mqtt.yaml
+
+services:
+  api:
+    extends:
+      file: compose.yaml
+      service: api
+    environment:
+      Telemetry__DeviceId: powerlimit-demo
+      Telemetry__LimitA: "16"
+
+  simulator:
+    image: eclipse-mosquitto:2
+    depends_on:
+      api:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        topic=powerlimit/v1/devices/powerlimit-demo/telemetry
+        publish() {
+          for amps in "$$@"; do
+            json=$$(printf '{"device_id":"powerlimit-demo","status":"ok","current_rms_a":%s}' "$$amps")
+            mosquitto_pub -h broker -t "$$topic" -m "$$json"
+            echo "$$json"
+            sleep 1
+          done
+        }
+        while true; do
+          # Фоновая нагрузка и включение кофемашины.
+          publish 3.2 3.3 3.2 3.4 3.3 8.2 8.4 8.3 8.5 8.4
+          # Включается ещё один прибор, загрузка достигает 80%.
+          publish 11.6 12.1 12.8 13.2 13.4 13.3 13.5 13.4 13.3 13.2
+          # Краткое превышение лимита и снижение до 75%.
+          publish 16.4 16.8 17.0 16.9 16.8 12.6 12.4 12.2 12.0 12.0
+          # Загрузка опускается ниже 75%, предупреждение закрывается.
+          publish 11.9 10.1 8.4 8.3 8.2 3.4 3.2 3.3 3.2 3.3
+        done

@@ -45,6 +45,33 @@ dotnet run --project src/PowerLimit.Api --launch-profile http
 | http://localhost:5258/api/info | Имя, версия, окружение, время сервера |
 | http://localhost:5258/swagger | Swagger UI (только Development) |
 
+## Демонстрация без ESP32
+
+Из каталога `backend` при работающем Docker Desktop запустите деморежим. Он переключит локальный API на устройство `powerlimit-demo`. Остановите запущенный через `dotnet run` сервер, если он занимает порт 5258.
+
+```powershell
+docker compose -f compose.demo.yaml up -d --build --wait
+```
+
+Контейнер simulator публикует по MQTT одно измерение в секунду. Фронт может продолжать запрашивать [текущее состояние](http://localhost:5258/api/state) раз в секунду и отображать пометку «Демо» для deviceId = powerlimit-demo. Для графика берите [последние 40 точек](http://localhost:5258/api/history?limit=40) в обратном порядке выдачи. История и настройки разделены по deviceId. Если вы меняли лимит демо-устройства, верните 16 А через PUT /api/settings.
+
+| Время в цикле | Что показать при лимите 16 А |
+|---|---|
+| 0–11 с | Рост нагрузки с 3,2 до 12,1 А |
+| 12–19 с | При 12,8 А открывается предупреждение |
+| 20–24 с | При 17 А загрузка 106,25%, запас −1 А |
+| 25–29 с | При снижении до 12 А предупреждение сохраняется |
+| 30–39 с | При 11,9 А предупреждение закрывается |
+
+Цикл повторяется до остановки. [История предупреждений](http://localhost:5258/api/history/warnings) содержит по одной записи на цикл. Для показа с начала выполните `docker compose -f compose.demo.yaml restart simulator`. Для показа потери связи остановите генератор командой `docker compose -f compose.demo.yaml stop simulator` и подождите 11 секунд. Возобновить публикацию можно командой `docker compose -f compose.demo.yaml start simulator`.
+
+После показа остановите деморежим и верните API к устройству из appsettings.json.
+
+```powershell
+docker compose -f compose.demo.yaml down
+docker compose up -d --wait
+```
+
 ## Тесты · PL-026
 
 Запускайте команды из каталога backend. Обычный `dotnet test` выполняет 12 проверок HTTP, расчётов, ошибок датчика и тайм-аута. Две проверки PostgreSQL пропускаются, если переменная POWERLIMIT_TEST_POSTGRES не задана.
