@@ -4,29 +4,39 @@ using PowerLimit.Api.Telemetry;
 
 namespace PowerLimit.Api.Storage;
 
-public sealed class ReadingStore(NpgsqlDataSource db)
+public sealed partial class ReadingStore(NpgsqlDataSource db)
 {
     public async Task InitializeAsync(CancellationToken token)
     {
-        using var resource = typeof(ReadingStore).Assembly.GetManifestResourceStream("sql/001_telemetry.sql")
-            ?? throw new InvalidOperationException("Отсутствует схема telemetry_readings");
-        using var reader = new StreamReader(resource);
-        await using var command = db.CreateCommand(await reader.ReadToEndAsync(token));
-        await command.ExecuteNonQueryAsync(token);
+        foreach (var script in new[] { "sql/001_telemetry.sql", "sql/002_load_warnings.sql" })
+        {
+            using var resource = typeof(ReadingStore).Assembly.GetManifestResourceStream(script)
+                ?? throw new InvalidOperationException($"Отсутствует схема {script}");
+            using var reader = new StreamReader(resource);
+            await using var command = db.CreateCommand(await reader.ReadToEndAsync(token));
+            await command.ExecuteNonQueryAsync(token);
+        }
     }
 
-    public async Task InsertAsync(string deviceId, DeviceReading reading, CancellationToken token)
+    public async Task<bool> InsertAsync(string deviceId, DeviceReading reading, double limitA, CancellationToken token)
     {
-        await using var command = db.CreateCommand("""
+        await using var connection = await db.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await using var command = new NpgsqlCommand("""
             INSERT INTO telemetry_readings (device_id, received_at, status, current_rms_a, error_code)
             VALUES ($1, $2, $3, $4, $5)
-            """);
+            """, connection, transaction);
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = deviceId });
         command.Parameters.Add(new NpgsqlParameter<DateTimeOffset> { TypedValue = reading.ReceivedAt });
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = reading.Status });
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Double, Value = (object?)reading.CurrentRmsA ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)reading.ErrorCode ?? DBNull.Value });
         await command.ExecuteNonQueryAsync(token);
+        if (reading.CurrentRmsA is double current)
+            await ApplyWarningThresholdsAsync(connection, transaction, deviceId, reading.ReceivedAt, current, limitA, token);
+        var active = await IsWarningActiveAsync(connection, deviceId, token);
+        await transaction.CommitAsync(token);
+        return active;
     }
 
     public async Task<HistoryPage> ReadHistoryAsync(string deviceId, DateTimeOffset? from, DateTimeOffset? to,

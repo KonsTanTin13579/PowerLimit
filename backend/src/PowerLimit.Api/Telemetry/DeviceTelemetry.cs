@@ -7,14 +7,28 @@ namespace PowerLimit.Api.Telemetry;
 public sealed record DeviceReading(string Status, double? CurrentRmsA, string? ErrorCode, DateTimeOffset ReceivedAt);
 
 public sealed record DeviceState(string DeviceId, string Connection, DateTimeOffset? ReceivedAt,
-    string? ErrorCode, double? CurrentRmsA, double LimitA, double? LoadPercent, double? ReserveA);
+    string? ErrorCode, double? CurrentRmsA, double LimitA, double? LoadPercent, double? ReserveA, bool WarningActive)
+{
+    public static DeviceState Calculate(string deviceId, DeviceReading? reading, double limitA, bool warningActive,
+        DateTimeOffset now)
+    {
+        var connection = reading is null ? "unknown"
+            : now - reading.ReceivedAt > TimeSpan.FromSeconds(10) ? "offline" : "online";
+        var current = connection == "online" ? reading?.CurrentRmsA : null;
+        var percent = current / limitA * 100;
+        return new DeviceState(deviceId, connection, reading?.ReceivedAt,
+            connection == "online" ? reading?.ErrorCode : null, current, limitA,
+            percent is double p && double.IsFinite(p) ? p : null, limitA - current, warningActive);
+    }
+}
 
-public sealed class DeviceTelemetry(TimeProvider clock, string deviceId, ReadingStore storage)
+public sealed class DeviceTelemetry(TimeProvider clock, string deviceId, ReadingStore storage, DeviceLimits limits)
 {
     public string DeviceId => deviceId;
 
     public const string Subscription = "powerlimit/v1/devices/+/telemetry";
-    private DeviceReading? latest;
+    private sealed record Snapshot(DeviceReading? Reading, bool WarningActive);
+    private Snapshot latest = new(null, false);
 
     private sealed record Packet(
         [property: JsonPropertyName("device_id")] string? DeviceId,
@@ -25,7 +39,9 @@ public sealed class DeviceTelemetry(TimeProvider clock, string deviceId, Reading
     public async Task RestoreAsync(CancellationToken token)
     {
         await storage.InitializeAsync(token);
-        Volatile.Write(ref latest, await storage.LatestAsync(deviceId, token));
+        var reading = await storage.LatestAsync(deviceId, token);
+        var active = await storage.IsWarningActiveAsync(deviceId, token);
+        Volatile.Write(ref latest, new Snapshot(reading, active));
     }
 
     public async Task<bool> TryAcceptAsync(string topic, ReadOnlyMemory<byte> payload, CancellationToken token)
@@ -56,20 +72,14 @@ public sealed class DeviceTelemetry(TimeProvider clock, string deviceId, Reading
             return false;
 
         var reading = new DeviceReading(packet.Status!, packet.Current, packet.Error, clock.GetUtcNow());
-        await storage.InsertAsync(deviceId, reading, token);
-        Volatile.Write(ref latest, reading);
+        var active = await storage.InsertAsync(deviceId, reading, await limits.GetAsync(token), token);
+        Volatile.Write(ref latest, new Snapshot(reading, active));
         return true;
     }
 
     public DeviceState Read(double limitA)
     {
-        var reading = Volatile.Read(ref latest);
-        var connection = reading is null ? "unknown"
-            : clock.GetUtcNow() - reading.ReceivedAt > TimeSpan.FromSeconds(10) ? "offline" : "online";
-        var current = connection == "online" ? reading?.CurrentRmsA : null;
-        var percent = current / limitA * 100;
-        return new DeviceState(deviceId, connection, reading?.ReceivedAt,
-            connection == "online" ? reading?.ErrorCode : null, current, limitA,
-            percent is double p && double.IsFinite(p) ? p : null, limitA - current);
+        var snapshot = Volatile.Read(ref latest);
+        return DeviceState.Calculate(deviceId, snapshot.Reading, limitA, snapshot.WarningActive, clock.GetUtcNow());
     }
 }

@@ -30,7 +30,7 @@ try
         builder.Configuration.GetConnectionString("Postgres") ?? throw new InvalidOperationException("Задайте ConnectionStrings:Postgres")));
     builder.Services.AddSingleton<ReadingStore>();
     builder.Services.AddSingleton(sp => new DeviceLimits(sp.GetRequiredService<NpgsqlDataSource>(), deviceId, limitA));
-    builder.Services.AddSingleton(sp => new DeviceTelemetry(TimeProvider.System, deviceId, sp.GetRequiredService<ReadingStore>()));
+    builder.Services.AddSingleton(sp => new DeviceTelemetry(TimeProvider.System, deviceId, sp.GetRequiredService<ReadingStore>(), sp.GetRequiredService<DeviceLimits>()));
     builder.Services.AddHostedService<MqttReceiver>();
     builder.Services.AddControllers();
     builder.Services.AddOpenApi();

@@ -9,6 +9,18 @@ namespace PowerLimit.Api.Controllers;
 [Route("api/history")]
 public sealed class HistoryController(ReadingStore store, DeviceTelemetry telemetry) : ControllerBase
 {
+    [HttpGet("warnings")]
+    public async Task<ActionResult<WarningPage>> Warnings(long? beforeId, [Range(1, 1000)] int limit = 100,
+        CancellationToken token = default)
+    {
+        if (beforeId <= 0)
+        {
+            ModelState.AddModelError(nameof(beforeId), "Курсор должен быть положительным.");
+            return ValidationProblem(ModelState);
+        }
+        return await store.WarningHistoryAsync(telemetry.DeviceId, beforeId, limit, token);
+    }
+
     [HttpGet]
     [ProducesResponseType<HistoryPage>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

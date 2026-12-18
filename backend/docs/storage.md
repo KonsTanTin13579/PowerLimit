@@ -6,16 +6,16 @@
 
 ## Проверка после перезапуска
 
-1. Из backend запустите `docker compose -f compose.mqtt.yaml up -d` и API по инструкции в README. База стенда доступна на localhost:55432. Учётные данные из Compose предназначены для локальной разработки.
+1. Из backend запустите `docker compose up -d --build --wait`. База стенда доступна на localhost:55432. Учётные данные из Compose предназначены для локальной разработки.
 2. Отправьте измерение и ошибку по [примеру MQTT](telemetry-v1.md).
 3. Посмотрите строки в порядке приёма.
 
 ```powershell
-docker compose -f compose.mqtt.yaml exec db psql -U powerlimit -d powerlimit -c "SELECT id, device_id, received_at, status, current_rms_a, error_code FROM telemetry_readings ORDER BY id DESC LIMIT 10"
+docker compose exec db psql -U powerlimit -d powerlimit -c "SELECT id, device_id, received_at, status, current_rms_a, error_code FROM telemetry_readings ORDER BY id DESC LIMIT 10"
 ```
 
-4. Перезапустите API и откройте /api/state. При отсутствии новых пакетов receivedAt соответствует последней записи. Спустя 10 секунд тишины connection становится offline.
-5. Обычный `docker compose -f compose.mqtt.yaml down` сохраняет данные в именованном томе telemetry-db. При следующем запуске запрос из шага 3 вернёт те же строки.
+4. Перезапустите API командой `docker compose restart api` и откройте /api/state. При отсутствии новых пакетов receivedAt соответствует последней записи. Спустя 10 секунд тишины connection становится offline.
+5. Обычный `docker compose down` сохраняет данные в именованном томе telemetry-db. При следующем запуске запрос из шага 3 вернёт те же строки.
 
 ## История для фронтенда · PL-023
 
@@ -36,4 +36,11 @@ GET /api/history?from=2026-12-17T09:00:00Z&to=2026-12-17T10:00:00Z&limit=1
 {"items":[{"id":42,"receivedAt":"2026-12-17T09:30:00Z","status":"error","currentRmsA":null,"errorCode":"adc_read_failed"}],"nextBeforeId":42}
 ```
 
-Следующий запрос для этого примера добавляет `&beforeId=42`. Значение nextBeforeId равно null на последней странице. Пустая выборка возвращает HTTP 200 и пустой items. Некорректные даты, границы, статус или лимит дают HTTP 400. События предупреждений о перегрузке будут доступны после реализации PL-022.
+Следующий запрос для этого примера добавляет `&beforeId=42`. Значение nextBeforeId равно null на последней странице. Пустая выборка возвращает HTTP 200 и пустой items. Некорректные даты, границы, статус или лимит дают HTTP 400.
+## Предупреждения · PL-022
+
+В GET /api/state поле warningActive отражает открытое предупреждение. При каждом валидном измерении backend сравнивает ток с действующим limitA. При загрузке ≥ 80% открывается одно событие, при загрузке < 75% оно закрывается. При ровно 75% состояние сохраняется. Например, для 16 А открытие происходит с 12,8 А, закрытие — ниже 12 А. Изменение лимита учитывается при следующем валидном измерении.
+
+Во время ошибки датчика и офлайна показывайте «нет данных» для текущего тока. Открытое предупреждение сохраняется, в том числе после перезапуска. Измерение и переход состояния записываются в одной транзакции PostgreSQL.
+
+GET /api/history/warnings возвращает items и nextBeforeId. Самые новые события идут первыми. Параметры limit (1–1000, по умолчанию 100) и beforeId работают как в истории измерений. Каждое событие содержит id, openedAt, openedCurrentA, openedLimitA и соответствующие поля closedAt, closedCurrentA, closedLimitA. До закрытия последние три поля равны null. Время в UTC.

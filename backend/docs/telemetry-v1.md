@@ -23,18 +23,18 @@ Backend ставит received_at по своим часам в UTC при при
 В каталоге backend запустите локальный брокер, PostgreSQL и API.
 
 ```powershell
-docker compose -f compose.mqtt.yaml up -d
-dotnet run --project src/PowerLimit.Api --launch-profile http
+docker compose up -d --build --wait
+docker compose logs --tail 30 api
 ```
 
-Дождитесь в логе сообщения об активной подписке. Во втором PowerShell из той же папки отправьте один пакет через стандартный ввод.
+Дождитесь в логе сообщения об активной подписке. В том же PowerShell отправьте один пакет через стандартный ввод.
 
 ```powershell
-'{"device_id":"powerlimit-001","status":"ok","current_rms_a":8.4}' | docker compose -f compose.mqtt.yaml exec -T broker mosquitto_pub -t powerlimit/v1/devices/powerlimit-001/telemetry -s
+'{"device_id":"powerlimit-001","status":"ok","current_rms_a":8.4}' | docker compose exec -T broker mosquitto_pub -t powerlimit/v1/devices/powerlimit-001/telemetry -s
 Invoke-RestMethod http://localhost:5258/api/state
 ```
 
-Повторите с сообщением current_uncalibrated из таблицы. Ожидается online с кодом ошибки и пустыми числовыми показаниями. Спустя более 10 секунд без сообщений ожидается offline. Остановить брокер можно командой `docker compose -f compose.mqtt.yaml down`.
+Повторите с сообщением current_uncalibrated из таблицы. Ожидается online с кодом ошибки и пустыми числовыми показаниями. Спустя более 10 секунд без сообщений ожидается offline. Остановить стенд можно командой `docker compose down`.
 
 Локальный брокер доступен только на этом ПК. Для ESP32 в Wi-Fi укажите доступный плате брокер и его учётные данные. Backend читает Mqtt__Host, Mqtt__Port, Mqtt__Username и Mqtt__Password. Текущий стенд использует MQTT поверх TCP. До подключения прошивки к брокеру источником сообщений служит тестовый издатель.
 
