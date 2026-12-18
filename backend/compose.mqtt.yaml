@@ -2,6 +2,8 @@ services:
   provision:
     build: ./mqtt
     network_mode: none
+    environment:
+      POWERLIMIT_MQTT_IP: "${POWERLIMIT_MQTT_IP:-127.0.0.1}"
     volumes:
       - issuer:/issuer
       - broker-certs:/broker
@@ -41,7 +43,7 @@ services:
       timeout: 3s
       retries: 10
     ports:
-      - "127.0.0.1:8883:8883"
+      - "${POWERLIMIT_MQTT_IP:-127.0.0.1}:8883:8883"
     volumes:
       - broker-certs:/certs:ro
       - ./mqtt/acl:/mosquitto/config/acl:ro

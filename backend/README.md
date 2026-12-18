@@ -87,6 +87,32 @@ docker compose -f compose.demo.yaml down
 docker compose up -d --wait
 ```
 
+## ESP32 с тестовыми данными на другом ПК
+
+В этом режиме плата и компьютер с Docker находятся в одной доверенной локальной сети. Остальные участники могут наблюдать за проверкой через демонстрацию экрана. На компьютере рядом с платой откройте PowerShell в папке `backend`. Узнайте IPv4 активного адаптера Wi-Fi командой `ipconfig`. Остановите локальный запуск API через `dotnet run`, если он занимает порт 5258.
+
+```powershell
+$env:POWERLIMIT_MQTT_IP = Read-Host "IPv4 Wi-Fi этого ПК"
+docker compose -f compose.demo.yaml stop simulator
+docker compose -f compose.demo.yaml up -d --build --wait api
+New-Item -ItemType Directory -Force .powerlimit/esp32-demo | Out-Null
+docker compose -f compose.demo.yaml cp provision:/simulator/. .powerlimit/esp32-demo/
+```
+
+Команда запускает API, брокер и PostgreSQL. Источником данных будет ESP32. Для каждой сети используйте актуальный адрес ПК вида 192.168.1.25. Docker публикует только порт MQTT на выбранном IP, API и БД остаются на localhost. Разрешите входящий TCP 8883 только от платы в доверенной сети, если подключение блокирует брандмауэр. Гостевой Wi-Fi с изоляцией клиентов для этой проверки не подходит.
+
+1. Поместите ca.crt, cert.pem и key.pem из .powerlimit/esp32-demo в исключённый из Git каталог main/certs прошивки. Закрытый ключ остаётся у владельца платы.
+2. Установите режим DEMO, адрес брокера равный введённому IPv4, порт 8883 и device_id powerlimit-demo. Если прошивка ожидает полный URI, формат `mqtts://192.168.1.25:8883`. Убедитесь, что время ESP32 синхронизировано для проверки сертификатов.
+3. Проверьте топик `powerlimit/v1/devices/powerlimit-demo/telemetry`. В [состоянии](http://localhost:5258/api/state) ожидаются deviceId powerlimit-demo, connection online и меняющийся receivedAt. Для проверки источника отключите публикацию на ESP32 более чем на 10 секунд и убедитесь, что connection становится offline.
+
+При смене адреса повторите команды с новым IPv4 и обновите адрес в прошивке. Для возврата к локальному режиму в том же окне выполните следующие команды.
+
+```powershell
+docker compose -f compose.demo.yaml down
+Remove-Item Env:POWERLIMIT_MQTT_IP
+docker compose up -d --wait
+```
+
 ## Тесты · PL-026
 
 Запускайте команды из каталога backend. Обычный `dotnet test` выполняет 21 проверку HTTP, расчётов, ошибок датчика и тайм-аута. Четыре проверки PostgreSQL пропускаются, если переменная POWERLIMIT_TEST_POSTGRES не задана.
