@@ -13,6 +13,9 @@ services:
 
   simulator:
     image: eclipse-mosquitto:2
+    user: "1883:1883"
+    volumes:
+      - simulator-certs:/certs:ro
     depends_on:
       api:
         condition: service_healthy
@@ -23,7 +26,7 @@ services:
         publish() {
           for amps in "$$@"; do
             json=$$(printf '{"device_id":"powerlimit-demo","status":"ok","current_rms_a":%s}' "$$amps")
-            mosquitto_pub -h broker -t "$$topic" -m "$$json"
+            mosquitto_pub -h broker -p 8883 --cafile /certs/ca.crt --cert /certs/cert.pem --key /certs/key.pem -t "$$topic" -m "$$json"
             echo "$$json"
             sleep 1
           done

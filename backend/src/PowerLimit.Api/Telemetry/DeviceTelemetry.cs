@@ -46,7 +46,7 @@ public sealed class DeviceTelemetry(TimeProvider clock, string deviceId, Reading
 
     public async Task<bool> TryAcceptAsync(string topic, ReadOnlyMemory<byte> payload, CancellationToken token)
     {
-        if (topic != $"powerlimit/v1/devices/{deviceId}/telemetry")
+        if (payload.Length is 0 or > 1024 || topic != $"powerlimit/v1/devices/{deviceId}/telemetry")
             return false;
 
         Packet? packet;
@@ -65,7 +65,8 @@ public sealed class DeviceTelemetry(TimeProvider clock, string deviceId, Reading
         var valid = packet.Status switch
         {
             "ok" => packet.Current is >= 0 and <= double.MaxValue && packet.Error is null,
-            "error" => packet.Current is null && !string.IsNullOrWhiteSpace(packet.Error),
+            "error" => packet.Current is null && packet.Error is { Length: <= 64 }
+                && !string.IsNullOrWhiteSpace(packet.Error) && !packet.Error.Any(char.IsControl),
             _ => false
         };
         if (!valid)

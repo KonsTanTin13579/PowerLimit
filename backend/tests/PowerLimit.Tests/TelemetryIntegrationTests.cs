@@ -105,6 +105,64 @@ public sealed class TelemetryIntegrationTests
         Assert.Equal(0d, events.Items[1].ClosedCurrentA);
     }
 
+    [PostgresFact]
+    public async Task History_PaginatesEqualTimestampsAndKeepsDevicesSeparate()
+    {
+        await using var db = CreateDataSource();
+        var store = new ReadingStore(db);
+        await store.InitializeAsync(default);
+        foreach (var amps in new double[] { 13, 0, 14, 0 })
+            await store.InsertAsync(DeviceId, new DeviceReading("ok", amps, null, clock.GetUtcNow()), 16, default);
+        await store.InsertAsync("another", new DeviceReading("ok", 15, null, clock.GetUtcNow()), 16, default);
+
+        var first = await store.ReadHistoryAsync(DeviceId, null, null, "ok", null, 2, default);
+        Assert.Equal(new double?[] { 0, 14 }, first.Items.Select(x => x.CurrentRmsA));
+        Assert.Equal(first.Items[^1].Id, first.NextBeforeId);
+        var next = await store.ReadHistoryAsync(DeviceId, null, null, "ok", first.NextBeforeId, 2, default);
+        Assert.Equal(new double?[] { 0, 13 }, next.Items.Select(x => x.CurrentRmsA));
+        Assert.Null(next.NextBeforeId);
+
+        var warnings = await store.WarningHistoryAsync(DeviceId, null, 1, default);
+        Assert.Equal(14, Assert.Single(warnings.Items).OpenedCurrentA);
+        var older = await store.WarningHistoryAsync(DeviceId, warnings.NextBeforeId, 1, default);
+        Assert.Equal(13, Assert.Single(older.Items).OpenedCurrentA);
+        Assert.Null(older.NextBeforeId);
+    }
+
+    [PostgresFact]
+    public async Task InvalidPackets_LeaveStateAndHistoryIntact()
+    {
+        await using var db = CreateDataSource();
+        var store = new ReadingStore(db);
+        var telemetry = new DeviceTelemetry(clock, DeviceId, store, new DeviceLimits(db, DeviceId, 16));
+        await telemetry.RestoreAsync(default);
+        await SendCurrentAsync(telemetry, 13);
+        var before = telemetry.Read(16);
+        clock.Advance(1);
+
+        byte[] Error(string code) => JsonSerializer.SerializeToUtf8Bytes(
+            new { device_id = DeviceId, status = "error", error_code = code });
+        var ok = JsonSerializer.SerializeToUtf8Bytes(new { device_id = DeviceId, status = "ok", current_rms_a = 0 });
+        Assert.False(await telemetry.TryAcceptAsync(Topic + "/extra", ok, default));
+        Assert.False(await telemetry.TryAcceptAsync(Topic, "{bad"u8.ToArray(), default));
+        Assert.False(await telemetry.TryAcceptAsync(Topic, Error(" "), default));
+        Assert.False(await telemetry.TryAcceptAsync(Topic, Error(new string('x', 65)), default));
+        Assert.False(await telemetry.TryAcceptAsync(Topic, Error("bad\0code"), default));
+        var oversized = ok.Concat(Enumerable.Repeat((byte)' ', 1025 - ok.Length)).ToArray();
+        Assert.False(await telemetry.TryAcceptAsync(Topic, oversized, default));
+        foreach (var packet in new object[]
+        {
+            new { device_id = "other", status = "ok", current_rms_a = 0 },
+            new { device_id = DeviceId, status = "ok", current_rms_a = -1 },
+            new { device_id = DeviceId, status = "ok" },
+            new { device_id = DeviceId, status = "error", error_code = "failed", current_rms_a = 0 }
+        })
+            Assert.False(await telemetry.TryAcceptAsync(Topic, JsonSerializer.SerializeToUtf8Bytes(packet), default));
+        Assert.Equal(before, telemetry.Read(16));
+        Assert.Single((await store.ReadHistoryAsync(DeviceId, null, null, null, null, 10, default)).Items);
+        Assert.True(await telemetry.TryAcceptAsync(Topic, Error(new string('x', 64)), default));
+    }
+
     private async Task SendCurrentAsync(DeviceTelemetry telemetry, double current)
     {
         clock.Advance(1);

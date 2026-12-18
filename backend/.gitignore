@@ -478,5 +478,11 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
+# Локальные ключи PowerLimit
+.powerlimit/
+.env
+*.key
+*.pem
+*.pfx
 # Vim temporary swap files
 *.swp

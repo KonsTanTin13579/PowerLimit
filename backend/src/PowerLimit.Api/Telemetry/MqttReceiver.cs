@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using MQTTnet;
 using MQTTnet.Client;
 
@@ -12,8 +13,17 @@ public sealed class MqttReceiver(IConfiguration config, DeviceTelemetry telemetr
         var builder = new MqttClientOptionsBuilder()
             .WithTcpServer(config["Mqtt:Host"], config.GetValue<int>("Mqtt:Port"))
             .WithCleanSession();
-        if (!string.IsNullOrEmpty(config["Mqtt:Username"]))
-            builder.WithCredentials(config["Mqtt:Username"], config["Mqtt:Password"]);
+        var directory = config["SecretsDirectory"]!;
+        using var root = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(directory, "ca.crt"));
+        using var clientPem = X509Certificate2.CreateFromPemFile(
+            Path.Combine(directory, "cert.pem"), Path.Combine(directory, "key.pem"));
+        // Schannel требует импорт ключа из PKCS#12.
+        using var certificate = OperatingSystem.IsWindows()
+            ? X509CertificateLoader.LoadPkcs12(clientPem.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.UserKeySet)
+            : clientPem;
+        builder.WithTlsOptions(tls => tls.UseTls()
+            .WithTrustChain(new X509Certificate2Collection(root))
+            .WithClientCertificates(new X509Certificate2Collection(certificate)));
         var options = builder.Build();
         var subscription = factory.CreateSubscribeOptionsBuilder()
             .WithTopicFilter(f => f.WithTopic(DeviceTelemetry.Subscription))
@@ -31,9 +41,13 @@ public sealed class MqttReceiver(IConfiguration config, DeviceTelemetry telemetr
                     if (!message.Retain && !await telemetry.TryAcceptAsync(message.Topic, message.PayloadSegment.AsMemory(), stoppingToken))
                         log.LogWarning("Отклонена телеметрия из {Topic}", message.Topic);
                 }
-                catch (Npgsql.NpgsqlException ex)
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
-                    log.LogError(ex, "Ошибка записи телеметрии в PostgreSQL для {Topic}", message.Topic);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    log.LogError(ex, "Не удалось обработать сообщение MQTT из {Topic}", message.Topic);
                 }
             };
             try

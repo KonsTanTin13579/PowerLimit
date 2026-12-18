@@ -1,0 +1,11 @@
+user probe
+topic write powerlimit/health
+
+user backend
+topic read powerlimit/v1/devices/+/telemetry
+
+user powerlimit-demo
+topic write powerlimit/v1/devices/powerlimit-demo/telemetry
+
+user powerlimit-001
+topic write powerlimit/v1/devices/powerlimit-001/telemetry

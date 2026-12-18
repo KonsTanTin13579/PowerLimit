@@ -22,8 +22,8 @@ public static class HealthResponseWriter
                 {
                     status = e.Value.Status.ToString(),
                     durationMs = e.Value.Duration.TotalMilliseconds,
-                    description = e.Value.Description,
-                    error = e.Value.Exception?.Message,
+                    description = e.Value.Exception is null ? e.Value.Description : null,
+                    error = e.Value.Exception is null ? null : "Проверка недоступна",
                 }),
         };
 

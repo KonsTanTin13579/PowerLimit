@@ -1,0 +1,33 @@
+name: Backend
+on:
+  push:
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/backend.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: powerlimit
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: powerlimit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U powerlimit -d powerlimit"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      POWERLIMIT_TEST_POSTGRES: Host=127.0.0.1;Database=powerlimit;Username=powerlimit;Password=ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test backend/PowerLimit.slnx --configuration Release

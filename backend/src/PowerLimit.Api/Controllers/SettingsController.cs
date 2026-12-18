@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PowerLimit.Api.Storage;
 
@@ -14,6 +15,8 @@ public sealed class SettingsController(DeviceLimits limits) : ControllerBase
         new(await limits.GetAsync(token));
 
     [HttpPut]
+    [Authorize(Roles = "Operator")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<LimitSettings>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<LimitSettings>> Put(LimitSettings settings, CancellationToken token)
