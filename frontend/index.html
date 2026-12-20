@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111a24">
+  <title>PowerLimit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="brand-icon" aria-hidden="true">ϟ</span> PowerLimit</a>
+      <nav aria-label="Разделы">
+        <a href="#overview" data-page="overview"><span aria-hidden="true">▦</span> Главная</a>
+        <a href="#charts" data-page="charts"><span aria-hidden="true">⌁</span> Графики</a>
+        <a href="#history" data-page="history"><span aria-hidden="true">≡</span> История</a>
+        <a href="#warnings" data-page="warnings"><span aria-hidden="true">△</span> Предупреждения</a>
+        <a href="#settings" data-page="settings"><span aria-hidden="true">⚙</span> Настройки</a>
+      </nav>
+      <div class="device"><span id="device-id">Устройство</span><span id="demo" class="demo" hidden>Демо</span></div>
+    </aside>
+    <main>
+      <header class="page-header">
+        <div><p class="eyebrow">Мониторинг электросети</p><h1 id="page-title">Главная</h1></div>
+        <span class="badge neutral" id="connection"><i></i><span>Подключение…</span></span>
+      </header>
+      <p class="banner" id="api-error" role="status" hidden></p>
+
+      <section id="overview">
+        <div class="metrics">
+          <article class="card"><h2>Текущий ток</h2><p class="metric" id="current">Нет данных</p></article>
+          <article class="card"><h2>Загрузка</h2><p class="metric" id="load">—</p></article>
+          <article class="card"><h2>Запас до лимита</h2><p class="metric" id="reserve">—</p></article>
+          <article class="card"><h2>Лимит</h2><p class="metric" id="limit">—</p></article>
+        </div>
+        <article class="card load-card">
+          <div class="card-heading"><div><h2>Состояние нагрузки</h2><p class="muted" id="received">Ожидание измерения</p></div><span class="badge neutral" id="load-status"><i></i><span>Нет данных</span></span></div>
+          <div class="track neutral" id="load-track" aria-hidden="true"><div id="load-fill"></div></div>
+          <div class="scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+          <p id="active-warning" class="warning-label" hidden>Предупреждение активно</p>
+        </article>
+      </section>
+
+      <section id="charts" hidden>
+        <article class="card">
+          <div class="card-heading">
+            <div><h2>Ток во времени</h2><p class="muted">Последние измерения, А</p></div>
+            <label>Период <select id="chart-range"><option value="1">1 минута</option><option value="5">5 минут</option><option value="15">15 минут</option></select></label>
+          </div>
+          <div class="legend"><span>Ток</span><span>Текущий лимит</span></div>
+          <div class="chart-frame"><canvas id="chart" role="img" aria-label="График измерений тока"></canvas><p id="chart-point" class="chart-point" hidden></p></div>
+          <p class="muted" id="chart-message" role="status"></p>
+        </article>
+      </section>
+
+      <section id="history" hidden>
+        <article class="card">
+          <form id="history-filter" class="controls">
+            <label>С <input type="datetime-local" name="from"></label>
+            <label>По <input type="datetime-local" name="to"></label>
+            <button type="submit">Применить</button>
+            <button type="reset" class="secondary">Сбросить</button>
+          </form>
+          <table><thead><tr><th scope="col">Время измерения</th><th scope="col">Ток, А</th><th scope="col">Состояние</th></tr></thead><tbody id="history-body"></tbody></table>
+          <div class="table-footer"><p id="history-message" class="muted" role="status"></p><button id="history-more" class="secondary" hidden>Загрузить ещё</button></div>
+        </article>
+      </section>
+
+      <section id="warnings" hidden>
+        <article class="card">
+          <div class="card-heading"><h2>События нагрузки</h2><button class="secondary" id="warnings-refresh">Обновить</button></div>
+          <table><thead><tr><th scope="col">Открыто</th><th scope="col">Закрыто</th><th scope="col">Ток при открытии, А</th><th scope="col">Лимит при открытии, А</th><th scope="col">Статус</th></tr></thead><tbody id="warnings-body"></tbody></table>
+          <div class="table-footer"><p id="warnings-message" class="muted" role="status"></p><button id="warnings-more" class="secondary" hidden>Загрузить ещё</button></div>
+        </article>
+      </section>
+
+      <section id="settings" hidden>
+        <article class="card settings-card">
+          <h2>Лимит нагрузки</h2>
+          <p class="muted" id="configured-limit">Загрузка текущего лимита…</p>
+          <form id="settings-form" autocomplete="off">
+            <label>Новый лимит, А <input id="limit-input" type="number" step="any" required></label>
+            <label>Токен оператора <input id="operator-token" type="password" autocomplete="off" spellcheck="false" required aria-describedby="token-help"></label>
+            <p class="muted" id="token-help">Токен хранится до обновления или закрытия страницы.</p>
+            <button id="settings-save" type="submit">Сохранить лимит</button>
+            <p id="settings-message" role="status" class="muted"></p>
+          </form>
+        </article>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
