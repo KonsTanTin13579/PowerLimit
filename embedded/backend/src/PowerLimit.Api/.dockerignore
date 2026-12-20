@@ -1,0 +1,9 @@
+bin/
+.powerlimit/
+*.key
+*.pem
+*.pfx
+obj/
+Properties/launchSettings.json
+.env*
+*.user

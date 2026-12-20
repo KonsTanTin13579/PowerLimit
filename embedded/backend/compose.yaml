@@ -1,0 +1,28 @@
+include:
+  - compose.mqtt.yaml
+
+services:
+  api:
+    build: ./src/PowerLimit.Api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Postgres: "Host=db;Port=5432;Database=powerlimit;Username=powerlimit;Password=powerlimit"
+      Mqtt__Host: broker
+      Mqtt__Port: "8883"
+      SecretsDirectory: /run/powerlimit
+    volumes:
+      - api-secrets:/run/powerlimit:ro
+    ports:
+      - "127.0.0.1:5258:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s

@@ -1,0 +1,45 @@
+menu "PowerLimit"
+
+choice POWERLIMIT_MODE
+    prompt "Measurement mode"
+    default POWERLIMIT_MODE_DEMO
+
+config POWERLIMIT_MODE_DEMO
+    bool "DEMO (simulated current)"
+
+config POWERLIMIT_MODE_REAL
+    bool "REAL (ADS1220 current sensor)"
+endchoice
+
+config POWERLIMIT_DEMO_ERROR_SECOND
+    int "DEMO sensor error second (-1 to disable)"
+    range -1 59
+    default -1
+    depends on POWERLIMIT_MODE_DEMO
+
+config POWERLIMIT_WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+
+config POWERLIMIT_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config POWERLIMIT_MQTT_HOST
+    string "MQTT broker hostname or IP (TLS port 8883)"
+    default ""
+
+config POWERLIMIT_NTP_SERVER
+    string "NTP server (for TLS certificate validation)"
+    default "pool.ntp.org"
+
+config POWERLIMIT_CURRENT_MA_PER_V
+    int "Current calibration (mA per volt at ADC input)"
+    range 0 100000000
+    default 0
+    depends on POWERLIMIT_MODE_REAL
+    help
+        Ratio of reference line current in milliamperes to measured AC RMS
+        voltage at the ADC input. Use zero until the current sensor is calibrated.
+
+endmenu
